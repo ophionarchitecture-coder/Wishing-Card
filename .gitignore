@@ -3,5 +3,8 @@
 Thumbs.db
 *.log
 
+# user's pre-existing file in this folder, not part of the card
+ophion.py
+
 # don't commit generated standalone exports unless you want to
 # card-export.html
