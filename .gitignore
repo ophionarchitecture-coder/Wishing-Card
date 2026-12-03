@@ -1,0 +1,7 @@
+# local OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
+
+# don't commit generated standalone exports unless you want to
+# card-export.html

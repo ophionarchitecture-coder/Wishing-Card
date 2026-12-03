@@ -1,0 +1,16 @@
+# Render.com — Static Site (https://render.com/docs/static-sites)
+# After pushing this repo to GitHub, create a "Static Site" on Render and connect it.
+services:
+  - type: web
+    name: greeting-card
+    runtime: static
+    branch: main
+    # no build step needed; it's a plain static page
+    buildCommand: ""
+    # serve repository root; index.html is the entry point
+    staticPublishPath: .
+    # SPA-style fallback so #c= / #r= fragments on a deep path still load the page
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
