@@ -66,6 +66,37 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  /* Optional WhatsApp Business Cloud API send. OFF unless secrets are set in the environment.
+     Honest: sends FROM your verified WABA number (not from recipient); 24h window / templates apply; nothing here is auto without opt-in. */
+  if (pathname === "/api/send-whatsapp"){
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    if (req.method === "OPTIONS"){ res.writeHead(204); res.end(); return; }
+    if (req.method !== "POST"){ res.writeHead(405); res.end(); return; }
+    const TOKEN = process.env.WHATSAPP_ACCESS_TOKEN, PHONE_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
+    const VER = process.env.WHATSAPP_API_VERSION || "v20.0";
+    if (!TOKEN || !PHONE_ID){
+      res.writeHead(501, { "Content-Type":"application/json" });
+      res.end(JSON.stringify({ error:"WhatsApp not configured", hint:"Set WHATSAPP_ACCESS_TOKEN + WHATSAPP_PHONE_NUMBER_ID (server-only). Use wa.me otherwise." })); return;
+    }
+    let body = ""; req.on("data", c => { body += c; if (body.length > 1e5) req.destroy(); });
+    req.on("end", async () => {
+      let to = "", text = ""; try { const j = JSON.parse(body || "{}"); to = String(j.to || ""); text = String(j.text || ""); } catch (e) {}
+      to = to.replace(/[^0-9]/g, ""); if (!to || !text){ res.writeHead(400, { "Content-Type":"application/json" }); res.end(JSON.stringify({ error:"need 'to' + 'text'" })); return; }
+      const allow = (process.env.WHATSAPP_ALLOWED_TO || "").replace(/[^0-9,]/g, "").split(",").filter(Boolean);
+      if (allow.length && !allow.includes(to)){ res.writeHead(403, { "Content-Type":"application/json" }); res.end(JSON.stringify({ error:"'to' not in WHATSAPP_ALLOWED_TO" })); return; }
+      try {
+        const r = await fetch(`https://graph.facebook.com/${VER}/${PHONE_ID}/messages`, {
+          method: "POST", headers: { "Authorization": "Bearer " + TOKEN, "Content-Type": "application/json" },
+          body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: text } })
+        });
+        const data = await r.text(); res.writeHead(r.status, { "Content-Type":"application/json" }); res.end(data || JSON.stringify({ ok: r.ok }));
+      } catch (e) { res.writeHead(502, { "Content-Type":"application/json" }); res.end(JSON.stringify({ error: String(e) })); }
+    });
+    return;
+  }
+
   /* short link -> rendered card */
   const m = pathname.match(/^\/c\/([A-Za-z0-9_-]+)\/?$/);
   if (m){

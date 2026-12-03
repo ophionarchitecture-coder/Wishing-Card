@@ -10,6 +10,15 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # Optional WhatsApp Business Cloud API (server-only secrets; NOT committed). Leave unset to use wa.me.
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      # - key: WHATSAPP_API_VERSION
+      #   value: v20.0
+      # - key: WHATSAPP_ALLOWED_TO
+      #   value: "15551234567"
     # Durable short links (Render persistent disk, paid feature). Without it, in-memory + shortlinks.json.
     # disk:
     #   name: wishing-card-data
