@@ -112,6 +112,9 @@
   .replyback .reply-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
   .replyback .reply-result{ font-size:13px; color:#4a414c; margin-top:12px; line-height:1.5; } .replyback .reply-result[hidden]{ display:none; }
   .replyback .wa-status{ text-align:center; }
+  .countdown{ font-family:var(--sans); font-size:13px; color:#4a414c; background:var(--accent-soft); border-radius:10px; padding:10px 12px; margin:10px 0; line-height:1.5; }
+  .countdown .btn{ margin-left:6px; vertical-align:middle; }
+  .countdown #waSecs{ display:inline-block; min-width:1.4em; text-align:center; color:var(--accent); }
   .btn.wa{ background:#1f8f4e; border:1px solid #1f8f4e; color:#fff; border-radius:9px; padding:9px 15px; font-size:13px; font-family:var(--sans); line-height:1.2; text-decoration:none; display:inline-flex; align-items:center; gap:8px; cursor:pointer; touch-action:manipulation; }
   .btn.wa:hover{ filter:brightness(1.05); }
 
@@ -445,6 +448,13 @@ function replyPlainText(d){ const lines=["Reply for: "+(d.occasionLabel||d.occas
    Comfortable + honest: not auto-SENT; card rendered first; best-effort auto-open + always a real button + copy fallback; popup-block safe. */
 function waNumber(raw){ return String(raw || "").replace(/[^0-9]/g, ""); }
 function revealCardClean(){ /* hook point */ }
+/* countdown + CANCEL before anything is sent; receiver gets time to read the card first */
+const WA_DELAY_S=8; let waCountdown=null, waRemaining=0, waOpened=false;
+function clearWaTimer(){ if(waCountdown){ clearInterval(waCountdown); waCountdown=null; } }
+function updateCountdown(sec,n){ const el=sec && sec.querySelector("#waSecs"); if(el) el.textContent=n; }
+function openWa(link,sec){ if(waOpened) return; waOpened=true; clearWaTimer(); const box=sec && sec.querySelector("#waCountdown"); if(box) box.innerHTML="<b>Opening WhatsApp…</b> (you still tap <b>Send</b> inside WhatsApp; nothing is auto-sent)"; try{ window.open(link, "_blank", "noopener"); }catch(e){} }
+function cancelWa(sec){ clearWaTimer(); const box=sec && sec.querySelector("#waCountdown"); if(box) box.innerHTML="<b>Cancelled</b> — nothing will be sent automatically. Use <b>Send on WhatsApp</b> when you want."; }
+
 function autoMessageSender(){
   const sec=$("replyback"); if(sec) sec.hidden=true;                 // never show answers on the card
   const entries=Object.entries(pfAnswers); if(!entries.length) return;
@@ -452,17 +462,22 @@ function autoMessageSender(){
   const text=replyPlainText(replyData());
   const link="https://wa.me/" + (num ? num : "") + "?text=" + encodeURIComponent(text);
   renderReplyStatus(sec, link, text, num);
-  // card is on screen first; then best-effort auto-open. If a popup is blocked, the button + copy remain.
-  setTimeout(()=>{ try{ window.open(link, "_blank", "noopener"); }catch(e){} }, 650);
+  // card is on screen first; countdown lets receiver read; Cancel stops; Send now; manual button always available
+  clearWaTimer(); waOpened=false; waRemaining=WA_DELAY_S; updateCountdown(sec, waRemaining);
+  waCountdown=setInterval(()=>{ waRemaining--; if(waRemaining<=0){ openWa(link, sec); } else { updateCountdown(sec, waRemaining); } }, 1000);
 }
 function renderReplyStatus(sec, link, text, num){
   if(!sec) return; sec.hidden=false;
   sec.innerHTML=
-    `<div class="wa-status"><p class="lead" style="margin:0 0 10px"><b>Card shown.</b> ` +
-      `${num ? ("Send your answers to "+esc(pfSender||"the sender")) : "Send your answers"} on WhatsApp — nothing was auto-sent.</p>` +
+    `<div class="wa-status"><p class="lead" style="margin:0 0 8px"><b>Card shown — read it first.</b> ` +
+      `${num ? ("Send your answers to "+esc(pfSender||"the sender")) : "Send your answers"} on WhatsApp.</p>` +
+    `<div class="countdown" id="waCountdown"><b>Opening WhatsApp in <span id="waSecs">${WA_DELAY_S}</span>s…</b> nothing is auto-sent inside WhatsApp; you tap <b>Send</b>. ` +
+      `<button type="button" class="btn ghost" id="waCancel">Cancel</button> <button type="button" class="btn secondary" id="waNow">Send now</button></div>` +
     `<div class="reply-actions"><a class="btn wa" href="${esc(link)}" target="_blank" rel="noopener">Send on WhatsApp</a>` +
       `<button type="button" class="btn secondary" id="waCopy">Copy message</button></div>` +
     `<p class="hint" style="margin-top:8px">WhatsApp opens prefilled; you tap <b>Send</b>. Your answers aren't shown on the card.</p></div>`;
+  const cancel=sec.querySelector("#waCancel"); if(cancel) cancel.addEventListener("click", ()=>cancelWa(sec));
+  const now=sec.querySelector("#waNow"); if(now) now.addEventListener("click", ()=>openWa(link, sec));
   const c=sec.querySelector("#waCopy");
   if(c) c.addEventListener("click", async ()=>{ try{ await navigator.clipboard.writeText(text); }catch(_){} c.textContent="Copied!"; setTimeout(()=>{c.textContent="Copy message";},1400); });
 }
@@ -618,12 +633,19 @@ function buildStandaloneCardHTML(){
     function fmt(v){ if(v&&typeof v==='object')return [v.date,v.time].filter(Boolean).join(' · '); return String(v); }
     // After the card shows FIRST: don't display answers; then MESSAGE SENDER BACK on WhatsApp (comfortable + popup-safe).
     function waNumber(raw){ return String(raw||'').replace(/[^0-9]/g,''); }
+    var WA_DELAY_S=8, waRemaining=0, waOpened=false, waTimer=null;
+    function clearWa(){ if(waTimer){ clearInterval(waTimer); waTimer=null; } }
+    function openWa(link,sec){ if(waOpened)return; waOpened=true; clearWa(); var b=sec.querySelector('#waCountdown'); if(b)b.innerHTML='<b>Opening WhatsApp…</b> (you still tap <b>Send</b>; nothing is auto-sent)'; try{ window.open(link,'_blank','noopener'); }catch(e){} }
+    function cancelWa(sec){ clearWa(); var b=sec.querySelector('#waCountdown'); if(b)b.innerHTML='<b>Cancelled</b> — nothing will be sent automatically. Use <b>Send on WhatsApp</b> when you want.'; }
     function autoMessageSender(){ var sec=$('replyback'); if(sec)sec.hidden=true; var entries=Object.entries(pfAnswers); if(!entries.length)return;
       var num=waNumber(senderWhatsApp); var text='Reply for: '+occLabel+'\\nTo: '+sender+'\\n\\n'+entries.map(function(kv){return kv[0]+': '+fmt(kv[1]);}).join('\\n');
       var link='https://wa.me/'+(num?num:'')+'?text='+encodeURIComponent(text);
-      if(sec){ sec.hidden=false; sec.innerHTML='<div class="wa-status"><p class="lead" style="margin:0 0 10px"><b>Card shown.</b> Send your answers on WhatsApp — nothing was auto-sent.</p><div class="reply-actions"><a class="btn wa" href="'+escHtml(link)+'" target="_blank" rel="noopener">Send on WhatsApp</a><button type="button" class="btn secondary" id="waCopy">Copy message</button></div><p class="hint" style="margin-top:8px">WhatsApp opens prefilled; you tap <b>Send</b>. Answers are not shown on the card.</p></div>';
-        var c=sec.querySelector('#waCopy'); if(c)c.addEventListener('click',async function(){ try{ await navigator.clipboard.writeText(text); }catch(_){} c.textContent='Copied!'; setTimeout(function(){c.textContent='Copy message';},1400); }); }
-      setTimeout(function(){ try{ window.open(link,'_blank','noopener'); }catch(e){} },650); }
+      if(sec){ sec.hidden=false; sec.innerHTML='<div class="wa-status"><p class="lead" style="margin:0 0 8px"><b>Card shown — read it first.</b> Send your answers on WhatsApp.</p><div class="countdown" id="waCountdown"><b>Opening WhatsApp in <span id="waSecs">'+WA_DELAY_S+'</span>s…</b> nothing is auto-sent inside WhatsApp; you tap <b>Send</b>. <button type="button" class="btn ghost" id="waCancel">Cancel</button> <button type="button" class="btn secondary" id="waNow">Send now</button></div><div class="reply-actions"><a class="btn wa" href="'+escHtml(link)+'" target="_blank" rel="noopener">Send on WhatsApp</a><button type="button" class="btn secondary" id="waCopy">Copy message</button></div><p class="hint" style="margin-top:8px">WhatsApp opens prefilled; you tap <b>Send</b>. Answers are not shown on the card.</p></div>';
+        var c=sec.querySelector('#waCopy'); if(c)c.addEventListener('click',async function(){ try{ await navigator.clipboard.writeText(text); }catch(_){} c.textContent='Copied!'; setTimeout(function(){c.textContent='Copy message';},1400); });
+        var cancel=sec.querySelector('#waCancel'); if(cancel)cancel.addEventListener('click',function(){cancelWa(sec);});
+        var now=sec.querySelector('#waNow'); if(now)now.addEventListener('click',function(){openWa(link,sec);}); }
+      clearWa(); waOpened=false; waRemaining=WA_DELAY_S; var secEl=sec.querySelector('#waSecs'); if(secEl)secEl.textContent=waRemaining;
+      waTimer=setInterval(function(){ waRemaining--; if(waRemaining<=0){ openWa(link,sec); } else { var el=sec.querySelector('#waSecs'); if(el)el.textContent=waRemaining; } },1000); }
     function renderReplyback(){ autoMessageSender(); }
     // start
     pfSteps=PRE_FLOW[occ]||PRE_FLOW.thinking||[];
