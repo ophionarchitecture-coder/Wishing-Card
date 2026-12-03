@@ -6,5 +6,8 @@ Thumbs.db
 # user's pre-existing file in this folder, not part of the card
 ophion.py
 
+# runtime short-link store
+shortlinks.json
+
 # don't commit generated standalone exports unless you want to
 # card-export.html

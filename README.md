@@ -57,8 +57,18 @@ A static page **cannot silently send** a WhatsApp message. `wa.me/<number>?text=
 ## Background honesty note
 No external image service is used (offline-safe). "Best background" = generated per-occasion accents + a readable overlay; custom image must be a **reachable URL** (or uploaded for local/standalone use; `#c=` links prefer a hosted image URL; large uploads make big links).
 
+## Optional: short rendered links (`server.js`)
+Static hosting can't store generated links. `Generate link` produces a **compressed `#c=`** link; if a tiny backend is present it produces a **short rendered `/c/<id>`** link instead (falls back to `#c=`). `server.js` is a **zero-dependency Node** service:
+
+- `POST /api/shorten` → `{ id, url:"/c/<id>" }`
+- `GET  /c/<id>` → `302` to `/#c=<payload>` (rendered + restored)
+- serves the static card
+
+Deploy as a **Render Web Service** with `render-server.yaml` (`render-server.yaml`, **`runtime: node`**, `startCommand: node server.js`, no build) instead of the static `render.yaml`. Persistence: writes `shortlinks.json`; on Render mount a **persistent disk** at `/var/data` (sets `STORE_FILE=/var/data/shortlinks.json`) or use any DB. In-memory otherwise (resets on restart). `package.json` provided (`npm start`). Locally: `node server.js` (port `10000`). **WhatsApp + recipient logic unchanged; nothing is uploaded except the card data to your own server.**
+
 ## Files
 - `index.html` / `card.html` — the app (identical copies)
-- `render.yaml` — Render Blueprint
+- `render.yaml` — static Render Blueprint; `render-server.yaml` — optional Node short-link Blueprint
+- `server.js`, `package.json` — optional tiny short-link server
 - `.nojekyll` — GitHub Pages
 - `.gitignore`, `README.md`

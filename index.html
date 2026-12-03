@@ -466,11 +466,26 @@ async function decodeState(raw){
   const bin=atob(s.replace(/-/g,"+").replace(/_/g,"/")); return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c=>c.charCodeAt(0))));
 }
 
+/* If a tiny backend is present (server.js on Render), store the payload -> short /c/<id>; else null. */
+async function shortenOnServer(payload, base){
+  try{
+    const root=base.replace(/(index|card)\.html.*$/,"").replace(/\/+$/,""); if(!/^https?:/i.test(root)) return null;
+    const r=await fetch(root+"/api/shorten",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({payload})}); if(!r.ok) return null;
+    const j=await r.json(); return j && j.url ? root + j.url : null;
+  }catch(e){ return null; }
+}
+
 async function generateLink(){
   const baseField=$("qBase"); let base=(baseField&&baseField.value.trim())||"";
   if(!base){ const here=location.href.split("#")[0]; base=/^https?:/i.test(here)?here:"card.html"; }   // on Render this is your hosted URL
-  const payload=await compressState(serializeState()); const link=base+"#c="+payload; $("linkOut").value=link; $("linkBox").hidden=false;
-  $("linkNote").textContent=`${link.length.toLocaleString()} characters (compressed; was a big blob). Everything after #c= is read by the card. Rendered page: hosted 'index.html' on Render + this #c=; opens rendered (Open link). Nothing is uploaded. Truly SHORT server-issued links need a tiny backend; a static Render site can't store generated links.`; return link;
+  const payload=await compressState(serializeState());
+  const short=await shortenOnServer(payload, base);                       // short rendered link if backend present
+  const link= short || (base + "#c=" + payload);                          // otherwise self-contained compressed link
+  $("linkOut").value=link; $("linkBox").hidden=false;
+  $("linkNote").textContent = short
+    ? `${link.length.toLocaleString()} characters — short rendered link (/c/<id>) on your Render site. Opens rendered; restores everything. Nothing uploaded except this card's data to your own server.`
+    : `${link.length.toLocaleString()} characters (compressed; not a huge blob). Rendered page + restores state; opens rendered (Open link). No backend used; a truly SHORT /c/<id> link needs the optional server.js on Render. Nothing is uploaded.`;
+  return link;
 }
 $("genLinkBtn").addEventListener("click", async ()=>{ const btn=$("genLinkBtn"), orig=btn.textContent; const link=await generateLink(); try{ await navigator.clipboard.writeText(link); }catch(e){} btn.textContent="Link copied!"; setTimeout(()=>{btn.textContent=orig;},1600); window.open(link,"_blank","noopener"); /* also render it; if a popup is blocked, use Open link */ });
 $("copyLinkBtn").addEventListener("click", async ()=>{ try{ await navigator.clipboard.writeText($("linkOut").value); }catch(e){ $("linkOut").select(); try{document.execCommand("copy");}catch(_){} } });

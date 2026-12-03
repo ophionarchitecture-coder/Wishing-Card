@@ -1,0 +1,21 @@
+# Optional: Render "Web Service" (Node) for SHORT, rendered links (…/c/<id>) + no-server fallback.
+# Use this INSTEAD of render.yaml if you want short links. Connect ophionarchitecture-coder/Wishing-Card, apply Blueprint.
+services:
+  - type: web
+    name: wishing-card
+    runtime: node
+    branch: main
+    buildCommand: ""
+    startCommand: node server.js
+    # no dependencies
+    envVars:
+      - key: NODE_ENV
+        value: production
+    # Optional persistent disk for durable short links (Render paid feature):
+    # disk:
+    #   name: wishing-card-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # envVars:
+    #   - key: STORE_FILE
+    #     value: /var/data/shortlinks.json
