@@ -446,12 +446,33 @@ function serializeState(){
     cardBg:(document.documentElement.style.getPropertyValue("--card-bg")||"").trim(),
     ask:{ on:!askBlock.hidden, allowNo:allowNo, question:$("askQuestion").innerText.trim(), yes:yesBtn.textContent, no:noBtn.textContent, yesMsg:yesMsg, noMsg:noMsg } };
 }
-function generateLink(){
-  const baseField=$("qBase"); let base=(baseField&&baseField.value.trim())||""; if(!base){ const here=location.href.split("#")[0]; base=/^https?:/i.test(here)?here:"card.html"; }
-  const link=base+"#c="+encodeURIComponent(b64(JSON.stringify(serializeState()))); $("linkOut").value=link; $("linkBox").hidden=false;
-  $("linkNote").textContent=`${link.length.toLocaleString()} characters. Everything after #c= is read by the card. Shareable link needs card.html at a reachable address (host it once, or share the standalone file). Nothing is uploaded.`; return link;
+function b64url(bytes){ let bin=""; bytes.forEach(b=>bin+=String.fromCharCode(b)); return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+function b64urlToBytes(raw){ const s=String(raw||"").replace(/-/g,"+").replace(/_/g,"/"); const bin=atob(s + "===".slice((s.length + 3) % 4)); return Uint8Array.from(bin, c=>c.charCodeAt(0)); }
+
+/* deflate-raw + base64url -> much shorter #c= payload (falls back to plain base64) */
+async function compressState(obj){
+  const str = JSON.stringify(obj);
+  if (window.CompressionStream){
+    try{ const cs=new CompressionStream("deflate-raw"); const stream=new Blob([str]).stream().pipeThrough(cs); const buf=await new Response(stream).arrayBuffer(); return b64url(new Uint8Array(buf)); }catch(e){}
+  }
+  return b64(str);   // uncompressed fallback (still a valid link)
 }
-$("genLinkBtn").addEventListener("click", async ()=>{ const link=generateLink(), btn=$("genLinkBtn"), orig=btn.textContent; try{ await navigator.clipboard.writeText(link); btn.textContent="Link copied!"; }catch(e){} setTimeout(()=>{btn.textContent=orig;},1600); });
+/* decode either compressed base64url or legacy plain base64 JSON */
+async function decodeState(raw){
+  let s=raw; try{ s=decodeURIComponent(raw); }catch(e){}
+  if (window.DecompressionStream){
+    try{ const ds=new DecompressionStream("deflate-raw"); const stream=new Blob([b64urlToBytes(s)]).stream().pipeThrough(ds); const buf=await new Response(stream).arrayBuffer(); return JSON.parse(new TextDecoder().decode(buf)); }catch(e){}
+  }
+  const bin=atob(s.replace(/-/g,"+").replace(/_/g,"/")); return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c=>c.charCodeAt(0))));
+}
+
+async function generateLink(){
+  const baseField=$("qBase"); let base=(baseField&&baseField.value.trim())||"";
+  if(!base){ const here=location.href.split("#")[0]; base=/^https?:/i.test(here)?here:"card.html"; }   // on Render this is your hosted URL
+  const payload=await compressState(serializeState()); const link=base+"#c="+payload; $("linkOut").value=link; $("linkBox").hidden=false;
+  $("linkNote").textContent=`${link.length.toLocaleString()} characters (compressed; was a big blob). Everything after #c= is read by the card. Rendered page: hosted 'index.html' on Render + this #c=; opens rendered (Open link). Nothing is uploaded. Truly SHORT server-issued links need a tiny backend; a static Render site can't store generated links.`; return link;
+}
+$("genLinkBtn").addEventListener("click", async ()=>{ const link=await generateLink(), btn=$("genLinkBtn"), orig=btn.textContent; try{ await navigator.clipboard.writeText(link); btn.textContent="Link copied!"; }catch(e){} setTimeout(()=>{btn.textContent=orig;},1600); });
 $("copyLinkBtn").addEventListener("click", async ()=>{ try{ await navigator.clipboard.writeText($("linkOut").value); }catch(e){ $("linkOut").select(); try{document.execCommand("copy");}catch(_){} } });
 $("openLinkBtn").addEventListener("click", ()=>{ const l=$("linkOut").value; if(l) window.open(l,"_blank"); });
 $("dlStandaloneBtn").addEventListener("click", ()=>{ const blob=new Blob([buildStandaloneCardHTML()],{type:"text/html;charset=utf-8"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="card.html"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); });
@@ -537,8 +558,8 @@ function buildStandaloneCardHTML(){
 }
 
 /* ================= restore shared card (#c=...) ================= */
-function applyStateFromHash(){
-  const m=location.hash.match(/[#&]c=([^&]+)/); if(!m) return false; let s; try{ s=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(decodeURIComponent(m[1])),c=>c.charCodeAt(0)))); }catch(e){ return false; }
+async function applyStateFromHash(){
+  const m=location.hash.match(/[#&]c=([^&]+)/); if(!m) return false; let s; try{ s=await decodeState(m[1]); }catch(e){ return false; }
   if(!s) return false;
   if(s.accent) document.documentElement.style.setProperty("--accent",s.accent); if(s.accentSoft) document.documentElement.style.setProperty("--accent-soft",s.accentSoft);
   if(s.occasion){ occSelect.value=s.occasion; [...occBar.children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.id===s.occasion?"true":"false")); }
@@ -553,7 +574,7 @@ function applyStateFromHash(){
 
 /* ================= init ================= */
 applyOccasion("crush", true); setGeneratedDate(); syncAsk();
-applyStateFromHash(); applyReplyFromHash();
+(async () => { await applyStateFromHash(); applyReplyFromHash(); })();
 </script>
 </body>
 </html>
